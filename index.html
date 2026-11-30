@@ -9352,7 +9352,7 @@ ckDraw = function(){
   }catch(e){}
   return r;
 }; }
-  // ═══ GAUTHAM LOGIN (blank for now) ═══
+ // ═══ GAUTHAM LOGIN (blank for now) ═══
 // A separate PIN for Gautham (Purchase Manager). For now it only opens a blank "Welcome" screen.
 // Later we add the stock screens here, one step at a time.
 var GAUTHAM_PIN = '1357';   // change this one line to change Gautham's PIN (must not match any outlet / chef / admin PIN)
@@ -9456,11 +9456,24 @@ if(!window.__ghW1){
     }catch(e){}
   };
 
+  // Gautham sees no top tabs (Overview, Monthly, Admin, Ledgers, Purchase…) — only his Store screen
+  try{
+    var st = document.createElement('style'); st.id = 'gh-style';
+    st.textContent = 'body.gh-only #main-tabs, body.gh-only #mt-wrap, body.gh-only .main-tabs{display:none!important}';
+    document.head.appendChild(st);
+  }catch(e){}
+  function ghBody(on){ try{ document.body.classList.toggle('gh-only', !!on); }catch(e){} }
+  var _setHdrGH = setHdr;
+  setHdr = function(sub, showTabs){
+    if(S && S.role==='gautham'){ ghBody(true); return _setHdrGH.call(this, sub, false); }
+    return _setHdrGH.apply(this, arguments);
+  };
+
   var _pressNumGH = pressNum;
   pressNum = function(n){
     var typed = String(S.pin||'') + n;
     if(typeof n==='string' && n!=='del' && typed===GAUTHAM_PIN){
-      S.pin = ''; S.role = 'gautham'; S.outlet = null; S.outletName = null; S.pinError = false;
+      S.pin = ''; S.role = 'gautham'; ghBody(true); S.outlet = null; S.outletName = null; S.pinError = false;
       try{ if(typeof actLog==='function') actLog('Sign-in','Signed in','Gautham signed in','Gautham','gautham'); }catch(e){}
       try{ if(typeof ACTOR!=='undefined') ACTOR.name = 'Gautham'; }catch(e){}
       ghDraw(); return;
@@ -9474,6 +9487,7 @@ if(!window.__ghW1){
   var _goHomeGH = goHome;
   goHome = function(){
     try{ if(S && S.role==='gautham' && typeof actLog==='function') actLog('Sign-in','Signed out','Gautham signed out','Gautham','gautham'); }catch(e){}
+    ghBody(false);
     return _goHomeGH.apply(this, arguments);
   };
 
