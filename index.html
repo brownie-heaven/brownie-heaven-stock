@@ -9398,12 +9398,7 @@ if(!window.__ghW1){
       +'<input id="gm-q" value="'+siEsc(GM.q)+'" oninput="gmSearch(this)" placeholder="🔎 Find a product to edit its count, names or price" autocomplete="off" style="'+gmInp+'">'
       +'<label style="font-size:12px;color:#888;display:flex;gap:6px;align-items:center;margin:8px 0 2px"><input type="checkbox" '+(GM.showRemoved?'checked':'')+' onchange="GM.showRemoved=this.checked;gmRefresh()"> Show removed products</label>'
       +'<div id="gm-res">'+gmResults()+'</div>'
-      +'<div style="border-top:2px solid #f0e8e0;margin-top:10px;padding-top:10px"><div style="font-weight:700;font-size:14px;margin-bottom:6px">➕ Add a new product</div>'
-      +'<div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px">'
-        +'<input id="gm-n" value="'+siEsc(GM.name)+'" oninput="GM.name=this.value" placeholder="Product name" style="'+gmInp+'">'
-        +'<input id="gm-u" value="'+siEsc(GM.unit)+'" oninput="GM.unit=this.value" placeholder="Unit (kg, pcs…)" style="'+gmInp+'">'
-        +'<input id="gm-c" type="number" inputmode="decimal" min="0" step="any" value="'+siEsc(GM.qty)+'" oninput="GM.qty=this.value" placeholder="In store now" style="'+gmInp+'"></div>'
-      +'<button class="btn btn-p" onclick="gmAdd()" style="width:auto;padding:10px 18px;margin-top:8px">Add product</button></div></div>';
+      +'<div id="gm-add">'+gmAddHtml()+'</div></div>';
   }
   window.gmSearch = function(inp){ GM.q = inp.value; gmRefresh(); };
   window.gmRefresh = function(){ var r = document.getElementById('gm-res'); if(r) r.innerHTML = gmResults(); };
@@ -9433,17 +9428,86 @@ if(!window.__ghW1){
     try{ await sbDelete('store_hidden','?item=eq.'+encodeURIComponent(((SI.hidden||{})[k]||{}).item||it.name)); toast('Brought back'); await siLoad(); }
     catch(e){ alert('Could not bring back: '+(e.message||e)); }
   };
+  // ---- add a product: choose where to save it (Store / Purchase / Accessories) ----
+  GM.to = {store:true, purchase:false, acc:false}; GM.agency=''; GM.cat=''; GM.rate=''; GM.gst=''; GM.acat='';
+  function gmLists(){
+    var ag = {}, ct = {}, ac = {};
+    try{ getAllPurchaseProducts().forEach(function(p){ if(p.agency) ag[p.agency]=1; if(p.category) ct[p.category]=1; }); }catch(e){}
+    try{ (ACC_CATALOG||[]).forEach(function(g){ if(g.cat) ac[g.cat]=1; }); }catch(e){}
+    var dl = function(id, o){ return '<datalist id="'+id+'">'+Object.keys(o).sort().map(function(x){ return '<option value="'+siEsc(x)+'">'; }).join('')+'</datalist>'; };
+    return dl('gm-ag',ag)+dl('gm-ct',ct)+dl('gm-ac',ac);
+  }
+  function gmAddHtml(){
+    var T = GM.to;
+    var chip = function(key, label){ var on = T[key]; return '<label style="display:flex;align-items:center;gap:6px;padding:8px 12px;border:1.5px solid #6B2400;border-radius:10px;cursor:pointer;font-weight:700;font-size:13px;background:'+(on?'#6B2400':'#fff')+';color:'+(on?'#fff':'#6B2400')+'"><input type="checkbox" '+(on?'checked':'')+' onchange="gmTo(\''+key+'\',this.checked)" style="display:none">'+(on?'✓ ':'')+label+'</label>'; };
+    var small = 'font-size:11px;color:#888;margin-bottom:3px';
+    var extra = '';
+    if(T.purchase) extra += '<div style="grid-column:1/-1;font-size:12px;font-weight:700;color:#6B2400;margin-top:4px">For Purchase</div>'
+      +'<div><div style="'+small+'">Agency *</div><input list="gm-ag" value="'+siEsc(GM.agency)+'" oninput="GM.agency=this.value" placeholder="Type or pick" style="'+gmInp+'"></div>'
+      +'<div><div style="'+small+'">Category *</div><input list="gm-ct" value="'+siEsc(GM.cat)+'" oninput="GM.cat=this.value" placeholder="Type or pick" style="'+gmInp+'"></div>'
+      +'<div><div style="'+small+'">GST %</div><input type="number" inputmode="decimal" min="0" step="any" value="'+siEsc(GM.gst)+'" oninput="GM.gst=this.value" placeholder="0" style="'+gmInp+'"></div>';
+    if(T.acc) extra += '<div style="grid-column:1/-1;font-size:12px;font-weight:700;color:#6B2400;margin-top:4px">For Accessories</div>'
+      +'<div style="grid-column:1/-1"><div style="'+small+'">Accessories category *</div><input list="gm-ac" value="'+siEsc(GM.acat)+'" oninput="GM.acat=this.value" placeholder="Type or pick" style="'+gmInp+'"></div>';
+    return '<div style="border-top:2px solid #f0e8e0;margin-top:10px;padding-top:10px"><div style="font-weight:700;font-size:14px;margin-bottom:8px">➕ Add a new product</div>'
+      +gmLists()
+      +'<div style="display:grid;grid-template-columns:2fr 1fr;gap:8px;margin-bottom:10px">'
+        +'<input value="'+siEsc(GM.name)+'" oninput="GM.name=this.value" placeholder="Product name" style="'+gmInp+'">'
+        +'<input value="'+siEsc(GM.unit)+'" oninput="GM.unit=this.value" placeholder="Unit (kg, pcs…)" style="'+gmInp+'"></div>'
+      +'<div style="font-size:12px;color:#888;margin-bottom:6px">Save it in:</div>'
+      +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">'+chip('store','🏬 Store')+chip('purchase','🧾 Purchase')+chip('acc','🧷 Accessories')
+        +'<button onclick="gmAll()" style="padding:8px 12px;border:1.5px dashed #6B2400;border-radius:10px;background:#fff;color:#6B2400;font-weight:700;font-size:13px;cursor:pointer">All 3</button></div>'
+      +'<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:8px">'
+        +(T.store?'<div><div style="'+small+'">In store now</div><input type="number" inputmode="decimal" min="0" step="any" value="'+siEsc(GM.qty)+'" oninput="GM.qty=this.value" placeholder="0" style="'+gmInp+'"></div>':'')
+        +((T.purchase||T.acc)?'<div><div style="'+small+'">Price ₹</div><input type="number" inputmode="decimal" min="0" step="any" value="'+siEsc(GM.rate)+'" oninput="GM.rate=this.value" placeholder="0" style="'+gmInp+'"></div>':'')
+        +extra+'</div>'
+      +'<button class="btn btn-p" onclick="gmAdd()" style="width:auto;padding:10px 18px;margin-top:10px">Add product</button></div>';
+  }
+  window.gmAddHtml = gmAddHtml;
+  window.gmTo = function(key, on){ GM.to[key] = !!on; var d = document.getElementById('gm-add'); if(d) d.innerHTML = gmAddHtml(); };
+  window.gmAll = function(){ GM.to = {store:true, purchase:true, acc:true}; var d = document.getElementById('gm-add'); if(d) d.innerHTML = gmAddHtml(); };
+
   window.gmAdd = async function(){
-    var name = String(GM.name||'').trim(), unit = String(GM.unit||'').trim(), k = siNorm(name);
+    var T = GM.to, name = String(GM.name||'').trim(), unit = String(GM.unit||'').trim(), k = siNorm(name);
     if(!name){ alert('Type the product name.'); return; }
-    if(SI.allItems && SI.allItems[k] || SI.items && SI.items[k]){ alert('“'+name+'” is already in the store list. Search for it above.'); GM.q = name; GM.name=''; siDraw(); return; }
-    var n = siNum(GM.qty); if(n===null) n = 0;
-    if(isNaN(n) || n<0){ alert('“In store now” must be a number (0 or more).'); return; }
-    if(!confirm('Add “'+name+'”'+(unit?' ('+unit+')':'')+' with '+siFmt(n)+' in the store?')) return;
+    if(!T.store && !T.purchase && !T.acc){ alert('Tick at least one place to save it in: Store, Purchase or Accessories.'); return; }
+    var rate = siNum(GM.rate), gst = siNum(GM.gst), qty = siNum(GM.qty);
+    if(rate===null) rate = 0; if(gst===null) gst = 0; if(qty===null) qty = 0;
+    if([rate,gst,qty].some(function(x){ return isNaN(x) || x<0; })){ alert('Price, GST and count must be numbers (0 or more).'); return; }
+    var agency = String(GM.agency||'').trim(), cat = String(GM.cat||'').trim(), acat = String(GM.acat||'').trim();
+    if(T.purchase && (!agency || !cat)){ alert('For Purchase, please fill Agency and Category.'); return; }
+    if(T.acc && !acat){ alert('For Accessories, please fill the accessories category.'); return; }
+    // already there?
+    var inStore = !!((SI.allItems && SI.allItems[k]) || (SI.items && SI.items[k]));
+    var inPur = false, inAcc = false;
+    try{ inPur = getAllPurchaseProducts().some(function(p){ return siNorm(p.name)===k; }); }catch(e){}
+    try{ inAcc = (ACC_CATALOG||[]).some(function(g){ return g.items.some(function(i){ return siNorm(i.name)===k; }); }); }catch(e){}
+    var skip = [];
+    if(T.store && inStore){ T.store = false; skip.push('Store'); }
+    if(T.purchase && inPur){ T.purchase = false; skip.push('Purchase'); }
+    if(T.acc && inAcc){ T.acc = false; skip.push('Accessories'); }
+    if(!T.store && !T.purchase && !T.acc){ alert('“'+name+'” is already in '+skip.join(' and ')+'. Search for it above.'); GM.q = name; GM.to = {store:true, purchase:false, acc:false}; siDraw(); return; }
+    var where = [T.store?'Store (count '+siFmt(qty)+')':'', T.purchase?'Purchase':'', T.acc?'Accessories':''].filter(Boolean).join(', ');
+    if(!confirm('Add “'+name+'”'+(unit?' ('+unit+')':'')+' to: '+where+'?'+(skip.length?'\n\n(Already in '+skip.join(' and ')+', so skipped there.)':''))) return;
+    var done = [];
     try{
-      await sbPost('store_entries',[{entry_date:siToday(), item:name, unit:unit||null, kind:'count', qty:n, expected:null, note:'New product added by '+siWho(), actor:siWho(), source:'screen'}]);
-      GM.name = ''; GM.unit = ''; GM.qty = ''; GM.q = name; toast('✅ Product added'); await siLoad();
-    }catch(e){ alert('Could not add: '+(e.message||e)); }
+      if(T.purchase){
+        await sbPost('purchase_products',[{name:name, agency:agency, category:cat, rate:rate, unit:unit||'pcs', gst:gst}]); done.push('Purchase');
+        try{ if(typeof loadCustomPurchaseProducts==='function') await loadCustomPurchaseProducts(); }catch(e){}
+      }
+      if(T.acc){
+        await sbPost('accessories_catalog',[{category:acat, name:name, rate:rate, sort_order:9999, active:true}]); done.push('Accessories');
+        try{ if(typeof accLoadCatalog==='function') await accLoadCatalog(); }catch(e){}
+      }
+      if(T.store){
+        await sbPost('store_entries',[{entry_date:siToday(), item:name, unit:unit||null, kind:'count', qty:qty, expected:null, note:'New product added by '+siWho(), actor:siWho(), source:'screen'}]); done.push('Store');
+      }
+      try{ if(typeof logEdit==='function') logEdit('store_entries','Added','New product '+name+' saved in: '+done.join(', ')); }catch(e){}
+      GM.name = ''; GM.unit = ''; GM.qty = ''; GM.rate = ''; GM.gst = ''; GM.agency = ''; GM.cat = ''; GM.acat = ''; GM.q = name; GM.to = {store:true, purchase:false, acc:false};
+      toast('✅ Added to '+done.join(', ')); await siLoad();
+    }catch(e){
+      alert('Could not finish.'+(done.length?'\n\nAlready saved in: '+done.join(', ')+'.':'')+'\n\nProblem: '+(e.message||e));
+      try{ await siLoad(); }catch(x){}
+    }
   };
   // put the panel at the top of the Store screen, for Gautham only
   var _siDrawGH = siDraw;
