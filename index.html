@@ -9494,6 +9494,79 @@ if(!window.__ghW1){
   if(typeof logWho==='function'){ var _logWhoGH = logWho; logWho = function(){ return (S && S.role==='gautham') ? 'Gautham' : _logWhoGH.apply(this, arguments); }; }
 }
 // ═══ END GAUTHAM LOGIN ═══
+  // ── CHEQUE LEDGER: search bar + Pending / Issued / Cleared buttons in the Register ──
+// Paste ABOVE the "// App starts via welcome screen" line (after the other cheque ledger blocks).
+// It only changes how the Register looks and adds a way to pick the status. Nothing else is touched.
+var CHQS = {q:''};
+if(!window.__chqsW1){
+  window.__chqsW1 = true;
+
+  function chqsApply(){
+    var scr = document.getElementById('screen'); if(!scr) return;
+    var tb = scr.querySelector('#chqs-table tbody'); if(!tb) return;
+    var q = String(CHQS.q||'').toLowerCase().trim(), qn = q.replace(/[₹,\s]/g,'');
+    var rows = tb.querySelectorAll('tr'), shown = 0, total = 0;
+    for(var i=0;i<rows.length;i++){
+      var r = rows[i]; if(!r.hasAttribute('data-chqs')) continue; total++;
+      var t = (r.textContent||'').toLowerCase(), tn = t.replace(/[₹,\s]/g,'');
+      var ok = !q || t.indexOf(q)>=0 || (qn && tn.indexOf(qn)>=0);
+      r.style.display = ok ? '' : 'none'; if(ok) shown++;
+    }
+    var c = document.getElementById('chqs-count'); if(c) c.textContent = q ? (shown+' of '+total+' shown') : (total+' cheques');
+  }
+  window.chqsApply = chqsApply;
+  window.chqsType = function(inp){ CHQS.q = inp.value; chqsApply(); };
+  window.chqsClear = function(){ CHQS.q = ''; var i = document.getElementById('chqs-q'); if(i){ i.value = ''; i.focus(); } chqsApply(); };
+
+  window.chqSetStatus = async function(id, status){
+    var row = (CHQ.rows||[]).filter(function(c){ return String(c.id)===String(id); })[0];
+    if(row && row.status===status) return;
+    try{
+      var res = await sbPatch('cheques', '?id=eq.'+encodeURIComponent(id), {status:status});
+      if(Array.isArray(res) && !res.length) throw new Error('The change was not saved (permission is not switched on).');
+      try{ if(typeof logEdit==='function') logEdit('cheques','Changed','Cheque '+(row?(row.supplier_name||'')+' '+(row.cheque_number||''):'')+': '+(row?row.status:'?')+' → '+status); }catch(e){}
+      await chqLoadRows(); await renderChequeLedger();
+    }catch(e){ toast('Error: '+(e.message||e)); }
+  };
+
+  function chqsFix(){
+    var scr = document.getElementById('screen'); if(!scr) return;
+    var table = null, ts = scr.querySelectorAll('table');
+    for(var i=0;i<ts.length;i++){ if(/paid to/i.test(ts[i].textContent) && /status/i.test(ts[i].textContent)){ table = ts[i]; break; } }
+    if(!table || table.id==='chqs-table' && document.getElementById('chqs-bar')) return;
+    table.id = 'chqs-table';
+    var col = {pending:'#9B3A22', issued:'#21362B', cleared:'#9C7A2E'};
+    var trs = table.querySelectorAll('tbody tr');
+    for(var j=0;j<trs.length;j++){
+      var tr = trs[j], tgl = tr.querySelector('button[onclick*="chqToggleStatus"]'); if(!tgl) continue;
+      var m = /chqToggleStatus\('([^']*)','([^']*)'\)/.exec(tgl.getAttribute('onclick')||''); if(!m) continue;
+      var id = m[1], cur = m[2] || 'pending';
+      tr.setAttribute('data-chqs','1');
+      var html = ['pending','issued','cleared'].map(function(s){
+        var on = (s===cur), c = col[s];
+        return '<button onclick="chqSetStatus(\''+id+'\',\''+s+'\')" style="font-family:monospace;font-size:10px;text-transform:uppercase;letter-spacing:.4px;padding:4px 8px;border-radius:100px;border:1.5px solid '+c+';color:'+(on?'#fff':c)+';background:'+(on?c:'none')+';cursor:pointer;margin:0 4px 4px 0">'+s+'</button>';
+      }).join('');
+      tgl.insertAdjacentHTML('beforebegin', '<div style="margin-bottom:2px">'+html+'</div>');
+      tgl.remove();
+    }
+    var box = table.parentNode;   // the rounded box around the table
+    var bar = '<div id="chqs-bar" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px">'
+      +'<input id="chqs-q" value="'+String(CHQS.q).replace(/&/g,'&amp;').replace(/"/g,'&quot;')+'" oninput="chqsType(this)" placeholder="🔎 Search supplier, cheque no., invoice no. or amount" autocomplete="off" style="flex:1;min-width:220px;padding:10px 12px;border:1px solid #C7B989;border-radius:8px;background:#F7F0DC;font-size:14px">'
+      +'<button onclick="chqsClear()" style="padding:9px 12px;border:1px solid #C7B989;border-radius:8px;background:none;cursor:pointer;font-size:12px">Clear</button>'
+      +'<span id="chqs-count" style="font-size:12px;color:#59705F"></span></div>';
+    box.insertAdjacentHTML('beforebegin', bar);
+    chqsApply();
+  }
+  window.chqsFix = chqsFix;
+
+  var _renderChequeLedgerS = renderChequeLedger;
+  renderChequeLedger = async function(){
+    var r = await _renderChequeLedgerS.apply(this, arguments);
+    try{ chqsFix(); }catch(e){ console.warn('cheque register tools failed', e); }
+    return r;
+  };
+}
+// ── END CHEQUE REGISTER TOOLS ──
 // App starts via welcome screen Get Started button → startApp()
  // ── STEP B: PRODUCT NAMES — join "same product, different name/brand" into ONE product (Gautham does it himself) ──
 // Example: White Compound 500 g / White Compound 500gms / another brand → one item "White Compound 500 g".
