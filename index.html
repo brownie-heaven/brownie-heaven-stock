@@ -9631,6 +9631,81 @@ if(!window.__chqsW1){
   };
 }
 // ── END CHEQUE REGISTER TOOLS ──
+  // ── CHEQUE LEDGER: NEFT payments (direct bank transfer) ──
+// Paste ABOVE the "// App starts via welcome screen" line, after the other cheque ledger blocks.
+// No database change needed. A NEFT payment is saved like a cheque, but marked "[NEFT]" in its notes and set to Cleared.
+var CHQN = {mode:'cheque'};
+if(!window.__chqnW1){
+  window.__chqnW1 = true;
+  var CHQN_TAG = '[NEFT]';
+  var chqnIsNeft = function(c){ return !!(c && String(c.notes||'').indexOf(CHQN_TAG)===0); };
+
+  // 1) when a cheque is saved in NEFT mode: mark it NEFT and set it to Cleared (money already moved)
+  var _sbPostN = sbPost;
+  sbPost = function(table, body){
+    try{
+      if(table==='cheques' && CHQN.mode==='neft' && body && !Array.isArray(body)){
+        body = Object.assign({}, body, {status:'cleared', notes: CHQN_TAG + (body.notes ? ' '+body.notes : '')});
+      }
+    }catch(e){}
+    return _sbPostN.call(this, table, body);
+  };
+  var _chqSaveN = chqSave;
+  chqSave = async function(){
+    var r;
+    try{ r = await _chqSaveN.apply(this, arguments); }
+    finally{ if(!CHQ.formOpen) CHQN.mode = 'cheque'; }   // form closed after a good save → back to Cheque
+    return r;
+  };
+
+  function chqnLabels(){
+    var neft = CHQN.mode==='neft', no = document.getElementById('chq-cheque-no'); if(!no) return;
+    var lab = no.parentNode && no.parentNode.querySelector('label'); if(lab) lab.textContent = neft ? 'UTR / reference number' : 'Cheque number';
+    no.placeholder = neft ? 'e.g. SBIN52612345678' : 'e.g. 004521';
+    var d = document.getElementById('chq-date'); var dl = d && d.parentNode && d.parentNode.querySelector('label'); if(dl) dl.textContent = neft ? 'Date paid' : 'Date issued';
+    var sb = document.querySelector('#chqn-bar [data-m="neft"]'), cb = document.querySelector('#chqn-bar [data-m="cheque"]');
+    [[cb,'cheque'],[sb,'neft']].forEach(function(p){ if(p[0]){ var on = CHQN.mode===p[1]; p[0].style.background = on?'#9C7A2E':'none'; p[0].style.color = on?'#ECE2C8':'#59705F'; } });
+    var note = document.getElementById('chqn-note'); if(note) note.style.display = neft ? '' : 'none';
+  }
+  window.chqnSet = function(m){ CHQN.mode = m; chqnLabels(); };
+
+  function chqnFix(){
+    var scr = document.getElementById('screen'); if(!scr) return;
+    // a) "Paid by" switch on top of the Add form
+    var no = document.getElementById('chq-cheque-no');
+    if(no && !document.getElementById('chqn-bar')){
+      var form = no.closest('div[style*="border-radius:10px"]') || no.parentNode.parentNode.parentNode;
+      var btn = 'font-size:12px;padding:6px 14px;border-radius:6px;cursor:pointer;border:1px solid #C7B989;';
+      form.insertAdjacentHTML('afterbegin',
+        '<div id="chqn-bar" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px"><span style="font-family:monospace;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:#59705F">Paid by</span>'
+        +'<button type="button" data-m="cheque" onclick="chqnSet(\'cheque\')" style="'+btn+'">Cheque</button>'
+        +'<button type="button" data-m="neft" onclick="chqnSet(\'neft\')" style="'+btn+'">NEFT (bank transfer)</button>'
+        +'<span id="chqn-note" style="font-size:12px;color:#59705F;display:none">Saved as Cleared, since the money has already gone.</span></div>');
+    }
+    chqnLabels();
+    // b) NEFT tag in the Register
+    var rows = (window.CHQ && CHQ.rows) || [];
+    scr.querySelectorAll('tbody tr').forEach(function(tr){
+      var b = tr.querySelector('button[onclick*="chqToggleStatus"], button[onclick*="chqSetStatus"], button[onclick*="chqDelete"]'); if(!b) return;
+      var m = /\('([^']+)'/.exec(b.getAttribute('onclick')||''); if(!m) return;
+      var c = rows.filter(function(x){ return String(x.id)===m[1]; })[0];
+      if(!chqnIsNeft(c) || tr.getAttribute('data-neft')) return;
+      tr.setAttribute('data-neft','1');
+      var cell = tr.querySelectorAll('td')[1]; if(!cell) return;
+      cell.insertAdjacentHTML('beforeend','<br><span style="display:inline-block;margin-top:3px;font-family:monospace;font-size:10px;letter-spacing:.5px;padding:1px 8px;border-radius:100px;background:#21362B;color:#ECE2C8">NEFT</span>');
+      cell.querySelectorAll('span').forEach(function(sp){ if(/^Chq#/.test(sp.textContent)) sp.textContent = sp.textContent.replace(/^Chq#/,'UTR#'); });
+    });
+  }
+  window.chqnFix = chqnFix;
+
+  var _renderChequeLedgerN = renderChequeLedger;
+  renderChequeLedger = async function(){
+    var r = await _renderChequeLedgerN.apply(this, arguments);
+    try{ chqnFix(); }catch(e){ console.warn('NEFT add-on failed', e); }
+    return r;
+  };
+}
+// ── END NEFT ──
 // App starts via welcome screen Get Started button → startApp()
  // ── STEP B: PRODUCT NAMES — join "same product, different name/brand" into ONE product (Gautham does it himself) ──
 // Example: White Compound 500 g / White Compound 500gms / another brand → one item "White Compound 500 g".
